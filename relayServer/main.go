@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	redis "github.com/redis/go-redis/v9"
@@ -17,9 +18,11 @@ var rdb *redis.Client
 
 const TTL = time.Minute * 2
 
-type IROH_TICKET struct {
-	Ticket            string `json:"irohConnectionTicket"`
-	MatchmakingString string `json:"MMS"`
+type IROH_TICKET_REQUEST struct {
+	Ticket	string `json:"irohConnectionTicket"`
+}
+type MMS_REQUEST struct {
+	MatchMakingString string `json:"mms"`
 }
 
 // HEALTH CHECKS
@@ -44,10 +47,12 @@ func hash(s string) string {
 
 // REDIS ENDPOINTS
 func setIrohTicket(res http.ResponseWriter, req *http.Request) {
-	var connectionTicket IROH_TICKET
+	var connectionTicket IROH_TICKET_REQUEST
 	ctx := req.Context()
 
-	if err := json.NewDecoder(req.Body).Decode(&connectionTicket); err != nil || connectionTicket.Ticket == "" {
+
+	err := json.NewDecoder(req.Body).Decode(&connectionTicket)	
+	if  err != nil || connectionTicket.Ticket == "" {
 		http.Error(res, "INVALID JSON", http.StatusBadRequest)
 		return
 	}
@@ -94,11 +99,37 @@ func setIrohTicket(res http.ResponseWriter, req *http.Request) {
 	res.Write([]byte(code))
 }
 
+// TODO: Strict deletion for now , might have to consider giving is grace period.
+func getIrohTicket(res http.ResponseWriter,r *http.Request) {
+	var req MMS_REQUEST
+	ctx := r.Context()
+	err := json.NewDecoder(r.Body).Decode(&req)
+	matchMakingString := strings.Trim(req.MatchMakingString," ")
+	if err != nil || matchMakingString == "" {
+		http.Error(res,"INVALID JSON",http.StatusBadRequest)
+		return
+		} 
+
+	
+	value,err := rdb.GetDel(ctx,"mms:"+matchMakingString).Result()
+	if err != nil {
+		http.Error(res,"The Session might have expried",http.StatusUnauthorized)
+		return
+	}
+	_,err = rdb.Del(ctx,"ticketHash:"+hash(value)).Result()
+	if err != nil {
+		http.Error(res,"INTERNAL ERROR",http.StatusInternalServerError)
+		return
+	}
+	res.WriteHeader(http.StatusOK)
+	res.Write([]byte(value))
+}
 func main() {
 	server := http.NewServeMux()
 	server.HandleFunc("GET /", healthCheck)
 	server.HandleFunc("POST /setIrohTicket", setIrohTicket)
-
+	server.HandleFunc("POST /getIrohTicket", getIrohTicket)
+	
 	rdb = redis.NewClient(&redis.Options{
 		Addr: "localhost:6379",
 	})
