@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"log"
-	"net"
+
 	"os"
+	"sync"
 	_ "strings"
 	"github.com/saketh-exe/shareGO/internal"
+	iroh "git.coopcloud.tech/decentral1se/iroh-go"
 )
 
 
@@ -18,37 +20,46 @@ type FileMetadata struct {
 	Path     string
 	IsDir    bool
 }
-func StartServer(){
 
-	portNo := internal.PORT
-	PORT := ":" + portNo
-	if PORT == ""{
-		log.Fatal("Port Not Specified")
+type recieveStreamReader struct {
+	recv *iroh.RecvStream
+}
+
+func (reader recieveStreamReader) Read(p []byte) (int,error){
+	data ,err := reader.recv.Read(uint32(len(p)))
+	if err != nil {
+		return 0,err
 	}
-	listener,err := net.Listen("tcp",PORT)
-	if err != nil{
-		log.Fatalf("ERROR can't listen on PORT %s, ERROR : %v",PORT,err)
-	}
-	defer listener.Close()
-	log.Println("Started FILE SERVER")
+	if len(data) == 0{
+		return 0,io.EOF
+	} 
+	n := copy(p,data)
+	return n,nil
+}
+
+func StartServer(conn *iroh.Connection){
+	var wg sync.WaitGroup
+	
 	for {
-		conn,err := listener.Accept()
+		stream,err := conn.AcceptUni()
 		if err != nil {
-			log.Printf("ERROR connection to peer %v\n",err)
+			// stream ended
+			log.Printf("no more streams: %v",err)
+			break
 		}
-		go fileReciver(conn)
+		wg.Add(1)
+		go func(s *iroh.RecvStream){
+			defer wg.Done()
+			defer s.Destroy()
+			fileReciver(s)
+		}(stream)
 	}
+	wg.Wait()
 	
 }
 
-func fileReciver(conn net.Conn){
-	defer conn.Close()
-	peerAddr := conn.RemoteAddr().String()
-	log.Printf("New peer connected %s\n",peerAddr)
-
-	// get the file metadata first 
-
-	reader := bufio.NewReaderSize(conn,internal.BufferSize)
+func fileReciver(stream *iroh.RecvStream){
+	reader := bufio.NewReaderSize(recieveStreamReader{recv: stream},internal.BufferSize)
 
 	rawfileMetadata,err := reader.ReadString('\n')
 	if err != nil{log.Println("Error reading metadata")}

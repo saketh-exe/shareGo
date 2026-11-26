@@ -6,13 +6,13 @@ import(
 	iroh "git.coopcloud.tech/decentral1se/iroh-go"
 	"os/signal"
 	"syscall"
-	"runtime"
+
 )
 
 
 var alpn = []byte("goSend/1")
 
-func ConnectIroh(){
+func ConnectIroh(filePaths []string){
 
 	log.Println("Starting IroH connection....")
 
@@ -38,7 +38,7 @@ func ConnectIroh(){
 				// Endpoint was closed or shut down; exit the loop cleanly
 				return
 			}
-			go handleIncoming(*incoming_conn)
+			go handleIncoming(*incoming_conn,filePaths)
 		}
 	}()
 
@@ -50,7 +50,8 @@ func ConnectIroh(){
 }
 
 
-func handleIncoming(incomming iroh.Incoming){
+func handleIncoming(incomming iroh.Incoming,filePaths []string){
+	defer incomming.Destroy()
 	accepting, err := incomming.Accept()
 	if err != nil {log.Fatalln("Error accepting Incomming connection ",err)}
 	
@@ -58,20 +59,7 @@ func handleIncoming(incomming iroh.Incoming){
 	
 	if conn_err != nil {log.Fatalln("Error connecting to Incomming connection ",err)}
 
-	stream,err := conn.AcceptBi()
-
-	if err != nil {log.Fatalln("Error getting steam from Incomming connection ",err)}
-
-	// 1. Send your OS string to the peer
-	 stream.Send().WriteAll([]byte(runtime.GOOS))
+	UploadFile(filePaths,conn)
 	
-	// 2. Read the peer's response (e.g. up to 256 bytes)
-	recv := stream.Recv()
-	frame, err := recv.Read(256)
-	if err != nil {
-		panic(err)
-	}
-
-	println(string(frame))
 }
 

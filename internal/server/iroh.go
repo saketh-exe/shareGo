@@ -1,12 +1,8 @@
 package server
 
 import (
-	"fmt"
 	"log"
-	"os"
-	"os/signal"
-	"runtime"
-	"syscall"
+
 
 	iroh "git.coopcloud.tech/decentral1se/iroh-go"
 )
@@ -46,31 +42,6 @@ func ConnectIroh(targetNodeID string) {
 		log.Fatalln("Error connecting to peer:", err)
 	}
 	log.Println("Connected to peer successfully!")
+	StartServer(conn)
 
-	// 3. Open a bidirectional stream
-	stream, err := conn.OpenBi()
-	if err != nil {
-		log.Fatalln("Error opening BiStream:", err)
-	}
-
-	// 4. Send local OS information
-	err = stream.Send().WriteAll([]byte(runtime.GOOS))
-	if err != nil {
-		log.Fatalln("Error sending data:", err)
-	}
-	log.Println("Sent OS:", runtime.GOOS)
-
-	// 5. Read peer's response frame (up to 256 bytes)
-	recv := stream.Recv()
-	frame, err := recv.Read(256)
-	if err != nil {
-		log.Fatalln("Error reading from stream:", err)
-	}
-
-	fmt.Printf("Received response from peer: %s\n", string(frame))
-
-	// Keep alive until Ctrl+C
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	<-sig
 }

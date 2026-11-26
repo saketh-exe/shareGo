@@ -13,7 +13,8 @@ func main(){
 	path := args[0]
 	command := args[1]
 	if command == "start"{
-		server.StartServer()
+		irohString := args[2]
+		server.ConnectIroh(irohString)
 	
 	}else{
 
@@ -23,7 +24,7 @@ func main(){
 			fmt.Printf("%s \n", path)
 		}
 		
-		client.UploadFile(filepaths)
+		client.ConnectIroh(filepaths)
 	}
 	
 }

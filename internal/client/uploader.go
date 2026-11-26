@@ -1,30 +1,46 @@
 package client
 
-import(
+import (
+	"encoding/json"
 	"io"
 	"log"
-	"net"
 	"os"
-	"encoding/json"
+
+	iroh "git.coopcloud.tech/decentral1se/iroh-go"
 	"github.com/saketh-exe/shareGO/internal"
 )
 
-func sendFile(fileData FileMetadata){
+type sendStreamWriter struct {
+	s *iroh.SendStream
+}
+
+func (w sendStreamWriter) Write(p []byte) (int, error) {
+	err := w.s.WriteAll(p) // calls the real stream's Write (returns uint64)
+	if err != nil{
+		return 0,err
+	}
+	return len(p), err     // converts uint64 -> int for io.CopyBuffer
+}
+
+func sendFile(fileData FileMetadata,conn *iroh.SendStream){
 	log.Println("sending File")
 
-	receiver := "localhost:" + internal.PORT
-	conn,err := net.Dial("tcp",receiver)
 	
-	if err != nil{log.Fatalf("ERROR connection to peer %v \n",err);return}
-	
-	defer conn.Close()
+	defer conn.Destroy()
 
 	fileDataJson,err := json.Marshal(fileData)
 	if err != nil {
 		log.Printf("Couldn't convert %v into json",fileData)
+		return
 	}
-	conn.Write(fileDataJson)
-	conn.Write([]byte("\n"))
+	if _, err := conn.Write(fileDataJson); err != nil {
+		log.Printf("Failed writing file metadata: %v", err)
+		return
+	}
+	if _, err := conn.Write([]byte("\n")); err != nil {
+		log.Printf("Failed writing metadata newline: %v", err)
+		return
+	}
 	file,err :=  os.Open(fileData.Path)
 	if err != nil{
 		log.Println("Can't open the path")
@@ -34,9 +50,9 @@ func sendFile(fileData FileMetadata){
 	defer file.Close()
 	log.Printf("Steaming : %s\n",fileData.FileName)
 	buf := make([]byte, internal.BufferSize) 
-	_, err = io.CopyBuffer(conn,file, buf)
+	_, err = io.CopyBuffer(sendStreamWriter{s:conn},file, buf)
 	if err != nil{
-		log.Printf("ERROR sending file data: %v \n", err)
+		log.Printf("ERROR sending file data: %#v \n", err)
 		return
 	}
 	log.Printf("FILE: %s SENT SUCCESSFULLY",fileData.FileName)

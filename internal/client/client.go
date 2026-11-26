@@ -2,17 +2,23 @@ package client
 
 import (
 	"log"
+	iroh "git.coopcloud.tech/decentral1se/iroh-go"
 	"os"
 )
 
-func UploadFile(filePaths []string) {
+func UploadFile(filePaths []string,conn *iroh.Connection) {
 	for _, path := range filePaths {
 		fileData := getFileMetadata(path)
 		if fileData == nil {
 			continue
 		}
 		if !fileData.IsDir {
-			sendFile(*fileData)
+			stream , stream_err := conn.OpenUni()
+			if stream_err != nil {
+				log.Println("Error Opening Stream")
+				return
+			}
+			sendFile(*fileData,stream)
 		}
 	}
 }
