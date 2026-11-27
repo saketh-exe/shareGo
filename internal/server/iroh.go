@@ -2,15 +2,18 @@ package server
 
 import (
 	"log"
-
-
+	"fmt"
+	"net/http"
+	"github.com/saketh-exe/shareGO/internal"
 	iroh "git.coopcloud.tech/decentral1se/iroh-go"
+	"strings"
+	"io"
 )
 
 var alpn = []byte("goSend/1")
 
 // ConnectIroh dials the remote peer identified by targetNodeID
-func ConnectIroh(targetNodeID string) {
+func ConnectIroh(mms string) {
 	log.Println("Starting Iroh endpoint...")
 
 	preset := iroh.PresetN0()
@@ -27,6 +30,23 @@ func ConnectIroh(targetNodeID string) {
 
 	endpoint.Online()
 	log.Println("Local Endpoint ID:", endpoint.Id())
+	
+	matchMakingString := fmt.Sprintf(`{"mms":"%s"}`,mms)
+	resp,err := http.Post(internal.RelayServer+"/getIrohTicket","application/json",strings.NewReader(matchMakingString))
+	if err != nil{
+		log.Println("Error Sending Ticket to relay server")
+		return
+	}
+	if resp.StatusCode != 200{
+		log.Println("Some Error with relay Server")
+		return
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		log.Fatal(err)
+	}
+	targetNodeID := string(body)
 
 	// 1. Parse target Node ID string
 	remoteID, err := iroh.EndpointIdFromString(targetNodeID)

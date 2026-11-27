@@ -53,6 +53,7 @@ func setIrohTicket(res http.ResponseWriter, req *http.Request) {
 
 	err := json.NewDecoder(req.Body).Decode(&connectionTicket)	
 	if  err != nil || connectionTicket.Ticket == "" {
+		log.Println(err)
 		http.Error(res, "INVALID JSON", http.StatusBadRequest)
 		return
 	}
